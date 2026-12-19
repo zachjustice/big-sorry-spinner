@@ -31,9 +31,9 @@ button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-
 .ic:active{background:rgba(0,0,0,.12)}
 .ic svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .wheel{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;container-type:size}
-.wheel svg{display:block;width:min(86vw,38vh);height:min(86vw,38vh);cursor:pointer}
+.wheel svg{display:block;width:min(86vw,38vh);height:min(86vw,38vh);cursor:grab;touch-action:none}
+.wheel svg:active{cursor:grabbing}
 @supports (width:1cqmin){.wheel svg{width:100cqmin;height:100cqmin}}
-#rot{transform-origin:200px 200px;transition:transform 3s cubic-bezier(.12,.8,.18,1)}
 .res{text-align:center;min-height:clamp(100px,18vh,170px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
 .res .n{font-size:clamp(52px,10vh,110px);text-shadow:0 5px 0 rgba(0,0,0,.18)}
 .res .t{font-weight:900;font-size:clamp(18px,2.6vh,24px);max-width:30ch}
@@ -66,7 +66,7 @@ button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-
       <path d="M200 30 L182 -8 H218 Z" fill="#fff" stroke="#16181d" stroke-width="6" stroke-linejoin="round"/>
     </svg>
   </div>
-  <div class="res" id="res"><div class="t">Tap Spin to start</div></div>
+  <div class="res" id="res"><div class="t">Flick the wheel or tap Spin</div></div>
   <button class="go d" id="go">Spin</button>
 </div>
 
@@ -113,7 +113,7 @@ dialog[open]{animation:up .28s ease-out}
     <div class="cards" id="clist"></div>
     <h3>Quick rules</h3>
     <p>Only a 1, 2 or Sorry! gets a pawn out of Start. Land on someone and they go back to Start. Slide on another color’s triangle. Your 5-square safety zone and Home need an exact count. First with all 3 pawns Home wins.</p>
-    <p>Spins follow the odds of the 45-card Sorry! deck, which has five 1s and four of each other card.</p>
+    <p>Flick the wheel to spin it: the harder you flick, the longer it goes. Every spin makes at least three full turns, so a gentle nudge can’t pick a number. The 1 wedge is a little bigger, matching the five 1s in a 45-card Sorry! deck.</p>
   </div>
 </dialog>
 
@@ -136,9 +136,7 @@ const K=Object.keys(CARDS);
 const P=[{n:"Red",c:"#e2231a",fg:"#fff"},{n:"Blue",c:"#0a5fb4",fg:"#fff"},{n:"Yellow",c:"#ffc400",fg:"#16181d"},{n:"Green",c:"#16994a",fg:"#fff"}];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const deck=()=>shuffle(K.flatMap(k=>Array(k==="1"?5:4).fill(k)));
-const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,deck:deck(),rot:0,sound:true,prev:null});
+const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,rot:0,sound:true,prev:null});
 let S,busy=false;
 
 function load(d){S=fresh();let s=null;try{s=JSON.parse(localStorage.getItem("giantSorry2")||"null")}catch(e){}Object.assign(S,s||{},d&&d.names?d:{})}
@@ -152,20 +150,29 @@ function tone(f,d,type,at,v){if(!S.sound)return;try{ac=ac||new(window.AudioConte
 const tick=()=>tone(1300,.025,"square",0,.05);
 const land=k=>k==="Sorry!"?[392,330,262,196].forEach((f,i)=>tone(f,.24,"sawtooth",i*.13,.1)):k==="2"?[523,659,784,1047].forEach((f,i)=>tone(f,.14,"triangle",i*.08)):(tone(660,.1),tone(990,.16,"triangle",.07));
 
-/* wheel */
+/* wheel: wedge sizes follow the 45-card deck (five 1s, four of everything else) */
+const W=K.map(k=>k==="1"?5:4),TOT=W.reduce((x,y)=>x+y,0);
+const EDGE=[0];W.forEach(w=>EDGE.push(EDGE[EDGE.length-1]+w/TOT*360));
+const setRot=()=>$("rot").setAttribute("transform",`rotate(${S.rot%360} 200 200)`);
+const under=()=>{const a=((-S.rot)%360+360)%360;let i=0;while(i<K.length-1&&a>=EDGE[i+1])i++;return i};
 function wheel(){
-  const n=K.length,R=188,c=200;let h="";
+  const R=188,c=200,rad=d=>d*Math.PI/180-Math.PI/2;let h="";
   K.forEach((k,i)=>{
-    const a0=i/n*2*Math.PI-Math.PI/2,a1=(i+1)/n*2*Math.PI-Math.PI/2,m=(a0+a1)/2,p=P[i%4];
-    const fill=i===n-1?"#ffffff":p.c;
-    h+=`<path d="M${c},${c}L${c+R*Math.cos(a0)},${c+R*Math.sin(a0)}A${R},${R} 0 0 1 ${c+R*Math.cos(a1)},${c+R*Math.sin(a1)}Z" fill="${fill}" stroke="#16181d" stroke-width="4"/>`;
+    const a0=rad(EDGE[i]),a1=rad(EDGE[i+1]),m=(a0+a1)/2,p=P[i%4],last=i===K.length-1;
+    h+=`<path d="M${c},${c}L${c+R*Math.cos(a0)},${c+R*Math.sin(a0)}A${R},${R} 0 0 1 ${c+R*Math.cos(a1)},${c+R*Math.sin(a1)}Z" fill="${last?"#ffffff":p.c}" stroke="#16181d" stroke-width="4"/>`;
     const tx=c+R*.7*Math.cos(m),ty=c+R*.7*Math.sin(m),deg=m*180/Math.PI+90;
-    const col=i===n-1?"#e2231a":p.fg;
-    h+=`<text x="${tx}" y="${ty}" transform="rotate(${deg} ${tx} ${ty})" text-anchor="middle" dominant-baseline="central" font-family="Lilita One, Impact, sans-serif" font-size="${k==="Sorry!"?26:40}" fill="${col}">${k}</text>`;
+    h+=`<text x="${tx}" y="${ty}" transform="rotate(${deg} ${tx} ${ty})" text-anchor="middle" dominant-baseline="central" font-family="Lilita One, Impact, sans-serif" font-size="${k==="Sorry!"?26:40}" fill="${last?"#e2231a":p.fg}">${k}</text>`;
   });
-  const g=$("rot");g.innerHTML=h;g.style.transition="none";g.style.transform=`rotate(${S.rot}deg)`;
+  $("rot").innerHTML=h;setRot();
 }
 
+/* physics: speed in degrees per ms, slowed by drag (k) plus a constant brake (c) */
+const FR={k:.0011,c:.00022},VMAX=5,MIN_TURNS=3;
+function coast(v,k){let d=0,s=v;while(s>0){d+=s*16;s-=(k*s+FR.c)*16}return d}
+let VMIN=1;{let lo=.05,hi=VMAX;for(let j=0;j<30;j++){const m=(lo+hi)/2;coast(m,FR.k*1.12)<MIN_TURNS*360?lo=m:hi=m}VMIN=hi}
+const reduce=()=>matchMedia("(prefers-reduced-motion:reduce)").matches;
+const snap=()=>JSON.stringify({turn:S.turn,owner:S.owner,last:S.last,rot:S.rot});
+let who=0;
 /* screen */
 function paint(pop){
   const o=P[S.owner],t=P[S.turn],r=document.documentElement.style;
@@ -177,32 +184,64 @@ function paint(pop){
   $("go").textContent=busy?"Spinning…":(L&&S.turn===S.owner?`Spin again`:`Spin for ${nm(S.turn)}`);
   if(!L&&!busy)$("go").textContent="Spin";
   const res=$("res");
-  res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">${esc(nm(S.turn))} goes first</div>`;
+  res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">Flick the wheel or tap Spin</div>`;
   res.classList.remove("pop");if(pop){void res.offsetWidth;res.classList.add("pop")}
   $("undo").disabled=!S.prev;$("undo").style.opacity=S.prev?1:.4;
   $("snd").setAttribute("aria-checked",S.sound);
 }
-function spin(){
-  if(busy)return;
-  S.prev=JSON.stringify({turn:S.turn,owner:S.owner,last:S.last,deck:S.deck,rot:S.rot});
-  if(!S.deck.length)S.deck=deck();
-  const k=S.deck.pop(),i=K.indexOf(k),n=K.length;
-  const target=(i+.5)/n*360+(Math.random()-.5)*(360/n)*.6;
-  const cur=((S.rot%360)+360)%360;
-  const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
-  S.rot+=((360-target-cur)%360+360)%360+(reduce?0:360*5);
-  const who=S.turn;
-  busy=true;S.owner=who;S.last=null;$("go").disabled=true;
-  document.documentElement.style.setProperty("--bg",P[who].c);document.documentElement.style.setProperty("--fg",P[who].fg);
+function begin(prev){
+  S.prev=prev||snap();who=S.turn;busy=true;S.owner=who;S.last=null;$("go").disabled=true;
+  const r=document.documentElement.style;r.setProperty("--bg",P[who].c);r.setProperty("--fg",P[who].fg);
   $("who").textContent=`${nm(who)} is spinning`;$("go").textContent="Spinning…";$("res").innerHTML="";
-  const g=$("rot");void g.getBoundingClientRect();g.style.transition=reduce?"none":"";g.style.transform=`rotate(${S.rot}deg)`;
-  let tk=0;const iv=reduce?0:setInterval(()=>{tick();if(++tk>26)clearInterval(iv)},95);
-  setTimeout(()=>{
-    clearInterval(iv);busy=false;$("go").disabled=false;
-    S.last=k;S.turn=k==="2"?who:next(who);
-    land(k);try{navigator.vibrate&&navigator.vibrate(k==="Sorry!"?[60,40,140]:35)}catch(e){}
-    save();paint(true);
-  },reduce?60:3050);
+}
+function stop(){
+  busy=false;$("go").disabled=false;S.rot=((S.rot%360)+360)%360;setRot();
+  const k=K[under()];S.last=k;S.turn=k==="2"?who:next(who);
+  land(k);try{navigator.vibrate&&navigator.vibrate(k==="Sorry!"?[60,40,140]:35)}catch(e){}
+  save();paint(true);
+}
+function launch(v,prev){
+  if(busy)return;
+  const dir=Math.sign(v)||1,k=FR.k*(.88+Math.random()*.24);
+  let s=Math.min(VMAX,Math.max(Math.abs(v),VMIN*(1+Math.random()*.2)));
+  begin(prev);
+  if(reduce()){S.rot+=dir*Math.random()*360;return stop()}
+  let t0=performance.now(),seg=under();
+  const step=t=>{
+    const dt=Math.min(40,t-t0);t0=t;s-=(k*s+FR.c)*dt;
+    if(s<=0)return stop();
+    S.rot+=dir*s*dt;setRot();
+    const u=under();if(u!==seg){seg=u;tick()}
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+const spin=()=>launch(VMIN*(1.1+Math.random()*1.2));
+
+/* drag and flick */
+{
+  const svg=$("wsvg");let drag=null;
+  const at=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2);return{a:Math.atan2(y,x)*180/Math.PI,d:Math.hypot(x,y)/r.width}};
+  svg.addEventListener("pointerdown",e=>{
+    if(busy)return;e.preventDefault();try{svg.setPointerCapture(e.pointerId)}catch(_){}
+    drag={a:at(e).a,moved:0,pts:[[performance.now(),S.rot]],prev:snap()};
+  });
+  svg.addEventListener("pointermove",e=>{
+    if(!drag)return;const p=at(e);if(p.d<.06)return;
+    const d=((p.a-drag.a)%360+540)%360-180;drag.a=p.a;drag.moved+=Math.abs(d);
+    S.rot+=d;setRot();
+    const now=performance.now();drag.pts.push([now,S.rot]);
+    while(drag.pts.length>2&&now-drag.pts[0][0]>100)drag.pts.shift();
+  });
+  const release=()=>{
+    if(!drag)return;const d=drag;drag=null;const now=performance.now();
+    const pts=d.pts.filter(x=>now-x[0]<120);let v=0;
+    if(pts.length>1){const a=pts[0],b=pts[pts.length-1];v=(b[1]-a[1])/Math.max(16,b[0]-a[0])}
+    if(d.moved<8)v=VMIN*(1.1+Math.random()*1.2);
+    launch(v,d.prev);
+  };
+  svg.addEventListener("pointerup",release);
+  svg.addEventListener("pointercancel",release);
 }
 
 /* sheets */
@@ -221,7 +260,6 @@ $("setBtn").addEventListener("click",()=>{plist();$("set").showModal()});
 $("helpBtn").addEventListener("click",()=>$("help").showModal());
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()})});
 $("go").addEventListener("click",spin);
-$("wsvg").addEventListener("click",spin);
 addEventListener("keydown",e=>{if(document.querySelector("dialog[open]"))return;if(e.code==="Space"||e.code==="Enter"){e.preventDefault();spin()}});
 
 function start(d){load(d);wheel();paint()}
