@@ -43,15 +43,44 @@ button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-
 .go{width:100%;min-height:84px;border-radius:999px;background:var(--next,#fff);color:var(--nextfg,#16181d);box-shadow:0 7px 0 rgba(0,0,0,.25),0 0 0 4px rgba(255,255,255,.9);font-size:clamp(30px,5vh,40px);transition:transform .08s,box-shadow .08s,background .4s}
 .go:active{transform:translateY(5px);box-shadow:0 2px 0 rgba(0,0,0,.25),0 0 0 4px rgba(255,255,255,.9)}
 .go:disabled{opacity:.85}
-@media (min-aspect-ratio:5/4) and (min-width:700px){
+@media (min-aspect-ratio:5/4) and (min-width:700px) and (max-height:699px){
  .app{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:5vw}
  .bar{grid-column:1/-1}
  .wheel{grid-row:2/4}
  .res{align-self:end}
  .go{align-self:start}
 }
+/* edge buttons: one per player, facing their side of the table (big screens only) */
+.edge{display:none}
+@media (min-width:700px) and (min-height:700px){
+ .app{max-width:none;grid-template-columns:clamp(84px,9vmin,110px) minmax(0,1fr) clamp(84px,9vmin,110px);grid-template-rows:clamp(84px,9vmin,110px) auto minmax(0,1fr) clamp(84px,9vmin,110px);grid-template-areas:". top ." "left bar right" "left mid right" ". bot .";gap:14px}
+ .bar{grid-area:bar}.bar h1{visibility:hidden}
+ .wheel{grid-area:mid}
+ .go{display:none}
+ .res{grid-area:mid;place-self:center;width:min(36vmin,380px);aspect-ratio:1;min-height:0;padding:16px;border-radius:28px;background:#fff;color:#16181d;border:8px solid var(--owner);box-shadow:0 14px 30px rgba(0,0,0,.3);pointer-events:none;transform:rotate(var(--rot,0deg));transition:transform .4s ease;z-index:2}
+ .res:not(.has){display:none}
+ .res .n{font-size:clamp(56px,12vmin,120px);color:var(--owner);text-shadow:0 4px 0 rgba(0,0,0,.12)}
+ .res .t{font-size:clamp(16px,2.3vmin,22px);max-width:22ch}
+ .res .x{background:var(--owner);color:var(--ownerfg)}
+ .res.pop{animation:pop2 .45s cubic-bezier(.2,1.5,.4,1)}
+ @keyframes pop2{from{transform:rotate(var(--rot,0deg)) scale(.6);opacity:0}}
+ .edge{display:grid;place-items:center;border-radius:999px;background:var(--c);color:var(--cfg);font-family:"Lilita One",Impact,sans-serif;font-size:clamp(26px,3.6vmin,40px);letter-spacing:.3px;box-shadow:0 0 0 4px rgba(255,255,255,.9),0 8px 18px rgba(0,0,0,.3);transition:opacity .3s,filter .3s,transform .1s;white-space:nowrap}
+ .edge:active:not(:disabled){transform:scale(.97)}
+ .edge:disabled{opacity:.6;filter:saturate(.75);box-shadow:0 0 0 3px rgba(255,255,255,.8),inset 0 0 0 3px rgba(0,0,0,.18);cursor:default}
+ .edge.now{animation:glow 1.6s ease-in-out infinite}
+ @keyframes glow{50%{box-shadow:0 0 0 4px #fff,0 0 0 12px rgba(255,255,255,.35),0 8px 18px rgba(0,0,0,.3)}}
+ .e0{grid-area:bot;justify-self:center;width:min(560px,100%)}
+ .e2{grid-area:top;justify-self:center;width:min(560px,100%);rotate:180deg}
+ .e1{grid-area:left;align-self:center;height:min(560px,100%);writing-mode:vertical-rl}
+ .e3{grid-area:right;align-self:center;height:min(560px,100%);writing-mode:vertical-rl;rotate:180deg}
+ .edge[hidden]{display:grid!important;visibility:hidden}
+}
 </style>
 <div class="app">
+  <button class="edge e0" data-e="0"></button>
+  <button class="edge e1" data-e="1"></button>
+  <button class="edge e2" data-e="2"></button>
+  <button class="edge e3" data-e="3"></button>
   <div class="bar">
     <h1 class="d" id="who" aria-live="polite">Red’s turn</h1>
     <button class="ic" id="helpBtn" aria-label="What the cards mean"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.6 2.6 0 0 1 5 1c0 1.7-2.5 2.2-2.5 4"/><path d="M12 17.5h.01"/></svg></button>
@@ -254,7 +283,14 @@ function paint(pop){
   $("who").textContent=L?`${nm(S.owner)} spun`:`${nm(S.turn)}’s turn`;
   $("go").textContent=busy?"Spinning…":(L&&S.turn===S.owner?`Spin again`:`Spin for ${nm(S.turn)}`);
   if(!L&&!busy)$("go").textContent="Spin";
-  const res=$("res");
+  const ROT=[0,90,180,-90],r2=document.documentElement.style;
+  r2.setProperty("--owner",o.c);r2.setProperty("--ownerfg",o.fg);
+  document.querySelectorAll(".edge").forEach(b=>{const i=+b.dataset.e,p=P[i];
+    b.style.setProperty("--c",p.c);b.style.setProperty("--cfg",p.fg);
+    const mine=i===S.turn&&!busy;b.disabled=!mine;b.classList.toggle("now",mine);b.hidden=!S.on[i];
+    b.textContent=mine?(L&&S.turn===S.owner?`Spin again, ${nm(i)}`:`Spin, ${nm(i)}`):nm(i);
+    b.setAttribute("aria-label",mine?`Spin for ${nm(i)}`:`${nm(i)}: waiting`)});
+  const res=$("res");res.style.setProperty("--rot",ROT[S.owner]+"deg");res.classList.toggle("has",!!L);
   res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">Flick the wheel or tap Spin</div>`;
   res.classList.remove("pop");if(pop){void res.offsetWidth;res.classList.add("pop")}
   $("undo").disabled=!S.prev;$("undo").style.opacity=S.prev?1:.4;
@@ -263,7 +299,8 @@ function paint(pop){
 function begin(prev){
   S.prev=prev||snap();who=S.turn;busy=true;S.owner=who;S.last=null;$("go").disabled=true;
   const r=document.documentElement.style;r.setProperty("--bg",P[who].c);r.setProperty("--fg",P[who].fg);
-  $("who").textContent=`${nm(who)} is spinning`;$("go").textContent="Spinning…";$("res").innerHTML="";
+  $("who").textContent=`${nm(who)} is spinning`;$("go").textContent="Spinning…";$("res").innerHTML="";$("res").classList.remove("has");
+  document.querySelectorAll(".edge").forEach(b=>{b.disabled=true;b.classList.remove("now")});
 }
 function stop(){
   busy=false;$("go").disabled=false;S.rot=((S.rot%360)+360)%360;setRot();
@@ -334,6 +371,7 @@ $("setBtn").addEventListener("click",()=>{plist();loadVoices();accList();$("set"
 $("helpBtn").addEventListener("click",()=>$("help").showModal());
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()})});
 $("go").addEventListener("click",spin);
+document.querySelectorAll(".edge").forEach(b=>b.addEventListener("click",()=>{if(+b.dataset.e===S.turn)spin()}));
 addEventListener("keydown",e=>{if(document.querySelector("dialog[open]"))return;if(e.code==="Space"||e.code==="Enter"){e.preventDefault();spin()}});
 
 function start(d){load(d);wheel();paint();wake()}
