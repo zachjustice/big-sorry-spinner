@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Giant Sorry move drawer</title>
+<meta name="claude:search" content="A one-tap spinner for playing the giant floor version of Sorry! without cards. A big wheel of card values fills the screen in the current player's color; tap Spin and it lands on a move like 7 or Sorry!, then passes to the next color. Built for phones and iPads, with player and sound settings and a card-meaning reference.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--r:#e2231a;--b:#0a5fb4;--y:#ffc400;--g:#16994a;--bg:var(--r);--fg:#fff;--sheet:light-dark(#ffffff,#1d1f24);--ink:light-dark(#16181d,#f3f1ea);--soft:light-dark(#686c75,#9ea2ab);--rule:light-dark(#e6e4dc,#30333a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:17px/1.4 Nunito,system-ui,sans-serif;overflow:hidden;transition:background .45s,color .45s;user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.d{font-family:"Lilita One",Impact,sans-serif;font-weight:400;line-height:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));gap:8px;max-width:1100px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:6px}
+.bar h1{flex:1;font-size:clamp(28px,6vw,44px);margin:0}
+.ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
+.ic:active{background:rgba(0,0,0,.12)}
+.ic svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.wheel{position:relative;display:grid;place-items:center;min-height:0}
+.wheel svg{height:100%;max-height:min(88vw,100%);width:auto;max-width:100%;aspect-ratio:1;overflow:visible;cursor:pointer}
+#rot{transform-origin:200px 200px;transition:transform 3s cubic-bezier(.12,.8,.18,1)}
+.res{text-align:center;min-height:clamp(118px,22vh,170px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.res .n{font-size:clamp(64px,13vh,110px);text-shadow:0 5px 0 rgba(0,0,0,.18)}
+.res .t{font-weight:900;font-size:clamp(18px,2.6vh,24px);max-width:30ch}
+.res .x{display:inline-block;margin-top:2px;padding:4px 14px;border-radius:99px;background:var(--fg);color:var(--bg);font-weight:900}
+.res.pop{animation:pop .45s cubic-bezier(.2,1.5,.4,1)}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.go{width:100%;min-height:84px;border-radius:999px;background:var(--next,#fff);color:var(--nextfg,#16181d);box-shadow:0 7px 0 rgba(0,0,0,.25),0 0 0 4px rgba(255,255,255,.9);font-size:clamp(30px,5vh,40px);transition:transform .08s,box-shadow .08s,background .4s}
+.go:active{transform:translateY(5px);box-shadow:0 2px 0 rgba(0,0,0,.25),0 0 0 4px rgba(255,255,255,.9)}
+.go:disabled{opacity:.85}
+@media (min-aspect-ratio:5/4) and (min-width:700px){
+ .app{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:5vw}
+ .bar{grid-column:1/-1}
+ .wheel{grid-row:2/4}
+ .res{align-self:end}
+ .go{align-self:start}
+}
+</style>
+<div class="app">
+  <div class="bar">
+    <h1 class="d" id="who" aria-live="polite">Red’s turn</h1>
+    <button class="ic" id="helpBtn" aria-label="What the cards mean"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.6 2.6 0 0 1 5 1c0 1.7-2.5 2.2-2.5 4"/><path d="M12 17.5h.01"/></svg></button>
+    <button class="ic" id="setBtn" aria-label="Players and settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+  </div>
+  <div class="wheel">
+    <svg viewBox="0 0 400 400" id="wsvg" role="button" aria-label="Spin">
+      <circle cx="200" cy="204" r="196" fill="rgba(0,0,0,.2)"/>
+      <circle cx="200" cy="200" r="196" fill="#16181d"/>
+      <g id="rot"></g>
+      <circle cx="200" cy="200" r="34" fill="#fff" stroke="#16181d" stroke-width="8"/>
+      <path d="M200 30 L182 -8 H218 Z" fill="#fff" stroke="#16181d" stroke-width="6" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div class="res" id="res"><div class="t">Tap Spin to start</div></div>
+  <button class="go d" id="go">Spin</button>
+</div>
+
+<style>
+dialog{border:0;padding:0;width:min(560px,100%);max-height:86vh;margin:auto auto 0;border-radius:26px 26px 0 0;background:var(--sheet);color:var(--ink);user-select:text}
+@media(min-width:700px){dialog{margin:auto;border-radius:26px}}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog[open]{animation:up .28s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sh{padding:22px 22px max(22px,env(safe-area-inset-bottom));overflow:auto;max-height:86vh}
+.sh header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.sh h2{font-size:30px;margin:0}
+.sh h3{font-size:15px;color:var(--soft);margin:22px 0 4px;font-weight:900}
+.row{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:0}
+.dot{width:30px;height:30px;border-radius:50%;flex:none;background:var(--c)}
+.row input[type=text]{flex:1;border:0;background:transparent;font-size:18px;font-weight:900;padding:8px 0}
+.sw{width:58px;height:34px;border-radius:99px;background:var(--rule);position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.sw[aria-checked=true]{background:var(--c,#16994a)}
+.sw[aria-checked=true]::after{transform:translateX(24px)}
+.lbl{flex:1;font-weight:900}
+.btn{min-height:50px;padding:0 20px;border-radius:99px;background:var(--rule);font-weight:900}
+.cards .row{align-items:baseline}
+.cards b{width:72px;flex:none;font-size:30px;color:var(--b)}
+:root[data-theme=dark] .cards b{color:#6fb1ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cards b{color:#6fb1ff}}
+.sh p{color:var(--soft);margin:8px 0 0}
+</style>
+<dialog id="set">
+  <div class="sh">
+    <header><h2 class="d">Players</h2><button class="ic" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div id="plist"></div>
+    <h3>Game</h3>
+    <div class="row"><span class="lbl">Sound</span><button class="sw" id="snd" role="switch" aria-checked="true" aria-label="Sound"></button></div>
+    <div class="row"><span class="lbl">Undo last spin</span><button class="btn" id="undo">Undo</button></div>
+    <div class="row"><span class="lbl">New game</span><button class="btn" id="reset">Restart</button></div>
+  </div>
+</dialog>
+
+<dialog id="help">
+  <div class="sh">
+    <header><h2 class="d">What each spin means</h2><button class="ic" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="cards" id="clist"></div>
+    <h3>Quick rules</h3>
+    <p>Only a 1, 2 or Sorry! gets a pawn out of Start. Land on someone and they go back to Start. Slide on another color’s triangle. Your 5-square safety zone and Home need an exact count. First with all 3 pawns Home wins.</p>
+    <p>Spins follow the odds of the 45-card Sorry! deck, which has five 1s and four of each other card.</p>
+  </div>
+</dialog>
+
+<script>
+{
+const CARDS={
+ "1":"Move a pawn out of Start, or one pawn forward 1.",
+ "2":"Move a pawn out of Start, or one pawn forward 2.",
+ "3":"Move one pawn forward 3.",
+ "4":"Move one pawn backward 4.",
+ "5":"Move one pawn forward 5.",
+ "7":"Move forward 7, or split it between two pawns.",
+ "8":"Move one pawn forward 8.",
+ "10":"Move forward 10, or backward 1.",
+ "11":"Move forward 11, or swap places with an opponent.",
+ "12":"Move one pawn forward 12.",
+ "Sorry!":"Take a pawn from Start and bump any opponent back to their Start."
+};
+const K=Object.keys(CARDS);
+const P=[{n:"Red",c:"#e2231a",fg:"#fff"},{n:"Blue",c:"#0a5fb4",fg:"#fff"},{n:"Yellow",c:"#ffc400",fg:"#16181d"},{n:"Green",c:"#16994a",fg:"#fff"}];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const deck=()=>shuffle(K.flatMap(k=>Array(k==="1"?5:4).fill(k)));
+const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,deck:deck(),rot:0,sound:true,prev:null});
+let S,busy=false;
+
+function load(d){S=fresh();let s=null;try{s=JSON.parse(localStorage.getItem("giantSorry2")||"null")}catch(e){}Object.assign(S,s||{},d&&d.names?d:{})}
+function save(){try{localStorage.setItem("giantSorry2",JSON.stringify(S))}catch(e){}}
+const nm=i=>S.names[i]||P[i].n;
+function next(i){for(let k=1;k<=4;k++){const n=(i+k)%4;if(S.on[n])return n}return i}
+
+/* sound */
+let ac;
+function tone(f,d,type,at,v){if(!S.sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+(at||0);o.type=type||"triangle";o.frequency.value=f;g.gain.setValueAtTime(v||.16,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const tick=()=>tone(1300,.025,"square",0,.05);
+const land=k=>k==="Sorry!"?[392,330,262,196].forEach((f,i)=>tone(f,.24,"sawtooth",i*.13,.1)):k==="2"?[523,659,784,1047].forEach((f,i)=>tone(f,.14,"triangle",i*.08)):(tone(660,.1),tone(990,.16,"triangle",.07));
+
+/* wheel */
+function wheel(){
+  const n=K.length,R=188,c=200;let h="";
+  K.forEach((k,i)=>{
+    const a0=i/n*2*Math.PI-Math.PI/2,a1=(i+1)/n*2*Math.PI-Math.PI/2,m=(a0+a1)/2,p=P[i%4];
+    const fill=i===n-1?"#ffffff":p.c;
+    h+=`<path d="M${c},${c}L${c+R*Math.cos(a0)},${c+R*Math.sin(a0)}A${R},${R} 0 0 1 ${c+R*Math.cos(a1)},${c+R*Math.sin(a1)}Z" fill="${fill}" stroke="#16181d" stroke-width="4"/>`;
+    const tx=c+R*.7*Math.cos(m),ty=c+R*.7*Math.sin(m),deg=m*180/Math.PI+90;
+    const col=i===n-1?"#e2231a":p.fg;
+    h+=`<text x="${tx}" y="${ty}" transform="rotate(${deg} ${tx} ${ty})" text-anchor="middle" dominant-baseline="central" font-family="Lilita One, Impact, sans-serif" font-size="${k==="Sorry!"?26:40}" fill="${col}">${k}</text>`;
+  });
+  const g=$("rot");g.innerHTML=h;g.style.transition="none";g.style.transform=`rotate(${S.rot}deg)`;
+}
+
+/* screen */
+function paint(pop){
+  const o=P[S.owner],t=P[S.turn],r=document.documentElement.style;
+  r.setProperty("--bg",o.c);r.setProperty("--fg",o.fg);
+  r.setProperty("--next",t.c);r.setProperty("--nextfg",t.fg);
+  document.querySelector('meta[name=theme-color]')?.setAttribute("content",o.c);
+  const L=S.last;
+  $("who").textContent=L?`${nm(S.owner)} spun`:`${nm(S.turn)}’s turn`;
+  $("go").textContent=busy?"Spinning…":(L&&S.turn===S.owner?`Spin again`:`Spin for ${nm(S.turn)}`);
+  if(!L&&!busy)$("go").textContent="Spin";
+  const res=$("res");
+  res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">${esc(nm(S.turn))} goes first</div>`;
+  res.classList.remove("pop");if(pop){void res.offsetWidth;res.classList.add("pop")}
+  $("undo").disabled=!S.prev;$("undo").style.opacity=S.prev?1:.4;
+  $("snd").setAttribute("aria-checked",S.sound);
+}
+function spin(){
+  if(busy)return;
+  S.prev=JSON.stringify({turn:S.turn,owner:S.owner,last:S.last,deck:S.deck,rot:S.rot});
+  if(!S.deck.length)S.deck=deck();
+  const k=S.deck.pop(),i=K.indexOf(k),n=K.length;
+  const target=(i+.5)/n*360+(Math.random()-.5)*(360/n)*.6;
+  const cur=((S.rot%360)+360)%360;
+  const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  S.rot+=((360-target-cur)%360+360)%360+(reduce?0:360*5);
+  const who=S.turn;
+  busy=true;S.owner=who;S.last=null;$("go").disabled=true;
+  document.documentElement.style.setProperty("--bg",P[who].c);document.documentElement.style.setProperty("--fg",P[who].fg);
+  $("who").textContent=`${nm(who)} is spinning`;$("go").textContent="Spinning…";$("res").innerHTML="";
+  const g=$("rot");void g.getBoundingClientRect();g.style.transition=reduce?"none":"";g.style.transform=`rotate(${S.rot}deg)`;
+  let tk=0;const iv=reduce?0:setInterval(()=>{tick();if(++tk>26)clearInterval(iv)},95);
+  setTimeout(()=>{
+    clearInterval(iv);busy=false;$("go").disabled=false;
+    S.last=k;S.turn=k==="2"?who:next(who);
+    land(k);try{navigator.vibrate&&navigator.vibrate(k==="Sorry!"?[60,40,140]:35)}catch(e){}
+    save();paint(true);
+  },reduce?60:3050);
+}
+
+/* sheets */
+function plist(){
+  $("plist").innerHTML=P.map((p,i)=>`<div class="row" style="--c:${p.c}"><span class="dot"></span><input type="text" id="nm${i}" value="${esc(S.names[i])}" maxlength="14" aria-label="${p.n} player name"><button class="sw" role="switch" data-p="${i}" aria-checked="${!!S.on[i]}" aria-label="${p.n} is playing"></button></div>`).join("");
+}
+$("clist").innerHTML=K.map(k=>`<div class="row"><b class="d">${k}</b><span>${CARDS[k]}${k==="2"?" Then spin again.":""}</span></div>`).join("");
+$("plist").addEventListener("click",e=>{const b=e.target.closest("[data-p]");if(!b)return;const i=+b.dataset.p;
+  if(S.on[i]&&S.on.filter(Boolean).length<=2)return;S.on[i]=S.on[i]?0:1;
+  if(!S.on[S.turn])S.turn=next(S.turn);b.setAttribute("aria-checked",!!S.on[i]);save();paint()});
+$("plist").addEventListener("input",e=>{const m=e.target.id.match(/^nm(\d)$/);if(m){S.names[+m[1]]=e.target.value.trim()||P[+m[1]].n;save();paint()}});
+$("snd").addEventListener("click",()=>{S.sound=!S.sound;save();paint();tick()});
+$("undo").addEventListener("click",()=>{if(!S.prev||busy)return;Object.assign(S,JSON.parse(S.prev));S.prev=null;save();wheel();paint();$("set").close()});
+$("reset").addEventListener("click",()=>{const keep={names:S.names,on:S.on,sound:S.sound};S=Object.assign(fresh(),keep);S.turn=S.owner=S.on.indexOf(1);save();wheel();paint();$("set").close()});
+$("setBtn").addEventListener("click",()=>{plist();$("set").showModal()});
+$("helpBtn").addEventListener("click",()=>$("help").showModal());
+document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()})});
+$("go").addEventListener("click",spin);
+$("wsvg").addEventListener("click",spin);
+addEventListener("keydown",e=>{if(document.querySelector("dialog[open]"))return;if(e.code==="Space"||e.code==="Enter"){e.preventDefault();spin()}});
+
+function start(d){load(d);wheel();paint()}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
