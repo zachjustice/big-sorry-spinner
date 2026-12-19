@@ -64,15 +64,20 @@ button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-
  .res .x{background:var(--owner);color:var(--ownerfg)}
  .res.pop{animation:pop2 .45s cubic-bezier(.2,1.5,.4,1)}
  @keyframes pop2{from{transform:rotate(var(--rot,0deg)) scale(.6);opacity:0}}
- .edge{display:grid;place-items:center;border-radius:999px;background:var(--c);color:var(--cfg);font-family:"Lilita One",Impact,sans-serif;font-size:clamp(26px,3.6vmin,40px);letter-spacing:.3px;box-shadow:0 0 0 4px rgba(255,255,255,.9),0 8px 18px rgba(0,0,0,.3);transition:opacity .3s,filter .3s,transform .1s;white-space:nowrap}
- .edge:active:not(:disabled){transform:scale(.97)}
- .edge:disabled{opacity:.6;filter:saturate(.75);box-shadow:0 0 0 3px rgba(255,255,255,.8),inset 0 0 0 3px rgba(0,0,0,.18);cursor:default}
- .edge.now{animation:glow 1.6s ease-in-out infinite}
- @keyframes glow{50%{box-shadow:0 0 0 4px #fff,0 0 0 12px rgba(255,255,255,.35),0 8px 18px rgba(0,0,0,.3)}}
- .e0{grid-area:bot;justify-self:center;width:min(560px,100%)}
- .e2{grid-area:top;justify-self:center;width:min(560px,100%);rotate:180deg}
- .e1{grid-area:left;align-self:center;height:min(560px,100%);writing-mode:vertical-rl}
- .e3{grid-area:right;align-self:center;height:min(560px,100%);writing-mode:vertical-rl;rotate:180deg}
+ .edge{position:relative;display:grid;place-items:center;border-radius:999px;background:var(--c);color:var(--cfg);font-family:"Lilita One",Impact,sans-serif;font-size:clamp(28px,4vmin,44px);letter-spacing:.3px;white-space:nowrap;
+  box-shadow:0 0 0 4px rgba(255,255,255,.9),var(--sx) var(--sy) 0 4px rgba(0,0,0,.32);transition:translate .07s,box-shadow .07s,opacity .3s,filter .3s}
+ .edge:active:not(:disabled),.edge.down{translate:var(--px) var(--py);box-shadow:0 0 0 4px rgba(255,255,255,.9),calc(var(--sx)*.2) calc(var(--sy)*.2) 0 4px rgba(0,0,0,.32);filter:brightness(.92)}
+ .edge:disabled{opacity:.6;filter:saturate(.75);box-shadow:0 0 0 3px rgba(255,255,255,.8),inset 0 0 0 3px rgba(0,0,0,.18);cursor:default;translate:var(--px) var(--py)}
+ @supports (color:color-mix(in srgb,red,blue)){.edge:disabled{opacity:1;filter:none;background:color-mix(in srgb,var(--c) 38%,#fff);color:color-mix(in srgb,var(--c) 75%,#000)}}
+ .edge::after{content:"";position:absolute;inset:-12px;border-radius:inherit;border:4px solid #fff;opacity:0;pointer-events:none}
+ .edge.now::after{animation:ring 1.8s ease-out infinite}
+ @keyframes ring{0%{opacity:.8;scale:.94}100%{opacity:0;scale:1.1}}
+ .edge.turnin{animation:turnin .6s cubic-bezier(.2,1.6,.4,1)}
+ @keyframes turnin{0%{scale:.82;filter:brightness(1.7)}45%{scale:1.1}75%{scale:.97}100%{scale:1}}
+ .e0{grid-area:bot;justify-self:center;width:min(560px,100%);--sx:0px;--sy:8px;--px:0px;--py:6px}
+ .e2{grid-area:top;justify-self:center;width:min(560px,100%);rotate:180deg;--sx:0px;--sy:8px;--px:0px;--py:-6px}
+ .e1{grid-area:left;align-self:center;height:min(560px,100%);writing-mode:vertical-rl;--sx:-8px;--sy:0px;--px:-6px;--py:0px}
+ .e3{grid-area:right;align-self:center;height:min(560px,100%);writing-mode:vertical-rl;rotate:180deg;--sx:-8px;--sy:0px;--px:6px;--py:0px}
  .edge[hidden]{display:grid!important;visibility:hidden}
 }
 </style>
@@ -188,6 +193,7 @@ function tone(f,d,type,at,v,f2){if(!S.sound)return;const c=audio();if(!c)return;
 function noise(d,freq,q,v,at,f2){if(!S.sound)return;const c=audio();if(!c)return;try{if(!noiseBuf){noiseBuf=c.createBuffer(1,c.sampleRate,c.sampleRate);const x=noiseBuf.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1}
   const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(),t=c.currentTime+(at||0);s.buffer=noiseBuf;f.type="bandpass";f.Q.value=q;f.frequency.setValueAtTime(freq,t);if(f2)f.frequency.exponentialRampToValueAtTime(f2,t+d);
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+Math.min(.04,d/4));g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f).connect(g).connect(c.destination);s.start(t);s.stop(t+d+.02)}catch(e){}}
+const turnCue=()=>{tone(660,.12,"sine",0,.12);tone(990,.18,"sine",.09,.12)};
 const tick=()=>{noise(.03,2600,6,.35);tone(1900,.018,"square",0,.03)};
 const whoosh=p=>{noise(.35+.5*p,700,1.2,.25+.45*p,0,2600)};
 function land(k){
@@ -287,8 +293,9 @@ function paint(pop){
   r2.setProperty("--owner",o.c);r2.setProperty("--ownerfg",o.fg);
   document.querySelectorAll(".edge").forEach(b=>{const i=+b.dataset.e,p=P[i];
     b.style.setProperty("--c",p.c);b.style.setProperty("--cfg",p.fg);
-    const mine=i===S.turn&&!busy;b.disabled=!mine;b.classList.toggle("now",mine);b.hidden=!S.on[i];
-    b.textContent=mine?(L&&S.turn===S.owner?`Spin again, ${nm(i)}`:`Spin, ${nm(i)}`):nm(i);
+    const mine=i===S.turn&&!busy,was=b.dataset.on==="1";b.dataset.on=mine?"1":"";
+    b.disabled=!mine;b.classList.toggle("now",mine);b.hidden=!S.on[i];b.textContent=nm(i);
+    if(mine&&!was&&b.offsetParent){b.classList.remove("turnin");void b.offsetWidth;b.classList.add("turnin");turnCue()}
     b.setAttribute("aria-label",mine?`Spin for ${nm(i)}`:`${nm(i)}: waiting`)});
   const res=$("res");res.style.setProperty("--rot",ROT[S.owner]+"deg");res.classList.toggle("has",!!L);
   res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">Flick the wheel or tap Spin</div>`;
@@ -300,7 +307,7 @@ function begin(prev){
   S.prev=prev||snap();who=S.turn;busy=true;S.owner=who;S.last=null;$("go").disabled=true;
   const r=document.documentElement.style;r.setProperty("--bg",P[who].c);r.setProperty("--fg",P[who].fg);
   $("who").textContent=`${nm(who)} is spinning`;$("go").textContent="Spinning…";$("res").innerHTML="";$("res").classList.remove("has");
-  document.querySelectorAll(".edge").forEach(b=>{b.disabled=true;b.classList.remove("now")});
+  document.querySelectorAll(".edge").forEach(b=>{b.disabled=true;b.dataset.on="";b.classList.remove("now","turnin")});
 }
 function stop(){
   busy=false;$("go").disabled=false;S.rot=((S.rot%360)+360)%360;setRot();
@@ -371,7 +378,11 @@ $("setBtn").addEventListener("click",()=>{plist();loadVoices();accList();$("set"
 $("helpBtn").addEventListener("click",()=>$("help").showModal());
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()})});
 $("go").addEventListener("click",spin);
-document.querySelectorAll(".edge").forEach(b=>b.addEventListener("click",()=>{if(+b.dataset.e===S.turn)spin()}));
+document.querySelectorAll(".edge").forEach(b=>{
+  b.addEventListener("pointerdown",()=>{if(!b.disabled)b.classList.add("down")});
+  ["pointerup","pointerleave","pointercancel"].forEach(t=>b.addEventListener(t,()=>setTimeout(()=>b.classList.remove("down"),90)));
+  b.addEventListener("click",()=>{if(+b.dataset.e===S.turn)spin()});
+});
 addEventListener("keydown",e=>{if(document.querySelector("dialog[open]"))return;if(e.code==="Space"||e.code==="Enter"){e.preventDefault();spin()}});
 
 function start(d){load(d);wheel();paint();wake()}
