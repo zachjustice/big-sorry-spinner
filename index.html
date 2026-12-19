@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Giant Sorry move drawer</title>
-<meta name="claude:search" content="A one-tap spinner for playing the giant floor version of Sorry! without cards. A big wheel of card values fills the screen in the current player's color; tap Spin and it lands on a move like 7 or Sorry!, then passes to the next color. Built for phones and iPads, with player and sound settings and a card-meaning reference.">
+<meta name="claude:search" content="A one-tap spinner for playing the giant floor version of Sorry! without cards. A big wheel of card values fills the screen in the current player's color; tap Spin and it lands on a move like 7 or Sorry!, then passes to the next color. Built for phones and iPads, with sound effects, a spoken announcer in a choice of accents, player settings and a card-meaning reference.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
 <style>
@@ -95,13 +95,19 @@ dialog[open]{animation:up .28s ease-out}
 :root[data-theme=dark] .cards b{color:#6fb1ff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cards b{color:#6fb1ff}}
 .sh p{color:var(--soft);margin:8px 0 0}
+.acc{flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.chips button{min-height:44px;padding:0 16px;border-radius:99px;background:var(--rule);font-weight:900}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--sheet)}
 </style>
 <dialog id="set">
   <div class="sh">
     <header><h2 class="d">Players</h2><button class="ic" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <div id="plist"></div>
     <h3>Game</h3>
-    <div class="row"><span class="lbl">Sound</span><button class="sw" id="snd" role="switch" aria-checked="true" aria-label="Sound"></button></div>
+    <div class="row"><span class="lbl">Sound effects</span><button class="sw" id="snd" role="switch" aria-checked="true" aria-label="Sound effects"></button></div>
+    <div class="row"><span class="lbl">Announcer</span><button class="sw" id="vox" role="switch" aria-checked="true" aria-label="Announcer"></button></div>
+    <div class="row acc"><span class="lbl">Accent</span><div class="chips" id="acc"></div></div>
     <div class="row"><span class="lbl">Undo last spin</span><button class="btn" id="undo">Undo</button></div>
     <div class="row"><span class="lbl">New game</span><button class="btn" id="reset">Restart</button></div>
   </div>
@@ -136,7 +142,7 @@ const K=Object.keys(CARDS);
 const P=[{n:"Red",c:"#e2231a",fg:"#fff"},{n:"Blue",c:"#0a5fb4",fg:"#fff"},{n:"Yellow",c:"#ffc400",fg:"#16181d"},{n:"Green",c:"#16994a",fg:"#fff"}];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,rot:0,sound:true,prev:null});
+const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,rot:0,sound:true,voice:true,accent:"au",prev:null});
 let S,busy=false;
 
 function load(d){S=fresh();let s=null;try{s=JSON.parse(localStorage.getItem("giantSorry2")||"null")}catch(e){}Object.assign(S,s||{},d&&d.names?d:{})}
@@ -144,11 +150,64 @@ function save(){try{localStorage.setItem("giantSorry2",JSON.stringify(S))}catch(
 const nm=i=>S.names[i]||P[i].n;
 function next(i){for(let k=1;k<=4;k++){const n=(i+k)%4;if(S.on[n])return n}return i}
 
-/* sound */
-let ac;
-function tone(f,d,type,at,v){if(!S.sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+(at||0);o.type=type||"triangle";o.frequency.value=f;g.gain.setValueAtTime(v||.16,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
-const tick=()=>tone(1300,.025,"square",0,.05);
-const land=k=>k==="Sorry!"?[392,330,262,196].forEach((f,i)=>tone(f,.24,"sawtooth",i*.13,.1)):k==="2"?[523,659,784,1047].forEach((f,i)=>tone(f,.14,"triangle",i*.08)):(tone(660,.1),tone(990,.16,"triangle",.07));
+/* sound effects */
+let ac,noiseBuf;
+function audio(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}}if(ac.state==="suspended")ac.resume();return ac}
+function tone(f,d,type,at,v,f2){if(!S.sound)return;const c=audio();if(!c)return;try{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+(at||0);o.type=type||"triangle";o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v||.16,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(c.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
+function noise(d,freq,q,v,at,f2){if(!S.sound)return;const c=audio();if(!c)return;try{if(!noiseBuf){noiseBuf=c.createBuffer(1,c.sampleRate,c.sampleRate);const x=noiseBuf.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1}
+  const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain(),t=c.currentTime+(at||0);s.buffer=noiseBuf;f.type="bandpass";f.Q.value=q;f.frequency.setValueAtTime(freq,t);if(f2)f.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+Math.min(.04,d/4));g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f).connect(g).connect(c.destination);s.start(t);s.stop(t+d+.02)}catch(e){}}
+const tick=()=>{noise(.03,2600,6,.35);tone(1900,.018,"square",0,.03)};
+const whoosh=p=>{noise(.35+.5*p,700,1.2,.25+.45*p,0,2600)};
+function land(k){
+  if(k==="Sorry!"){[[311,277],[294,262],[277,247],[262,196]].forEach(([a,b],i)=>tone(a,i<3?.3:.75,"sawtooth",i*.34,.11,b))}
+  else if(k==="2"){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.16,"triangle",i*.07,.15))}
+  else if(k==="4"){tone(880,.35,"triangle",0,.15,330)}
+  else{tone(784,.09,"triangle",0,.15);tone(1175,.28,"triangle",.08,.15);noise(.25,6000,1,.05,.08)}
+}
+
+/* announcer */
+const ACC=[
+ {id:"au",n:"Aussie",m:v=>/^en[-_]AU/i.test(v.lang)},
+ {id:"gb",n:"British",m:v=>/^en[-_]GB/i.test(v.lang)&&!/sct|scot|fiona/i.test(v.lang+v.name)},
+ {id:"sc",n:"Scottish",m:v=>/sct|scot|fiona/i.test(v.lang+v.name)},
+ {id:"ie",n:"Irish",m:v=>/^en[-_]IE/i.test(v.lang)},
+ {id:"in",n:"Indian",m:v=>/^en[-_]IN/i.test(v.lang)},
+ {id:"za",n:"South African",m:v=>/^en[-_]ZA/i.test(v.lang)},
+ {id:"us",n:"American",m:v=>/^en[-_]US/i.test(v.lang)},
+ {id:"robot",n:"Robot",pitch:.1,rate:.8},
+ {id:"chip",n:"Chipmunk",pitch:2,rate:1.35}
+];
+const SAY={
+ "1":["One! Out of Start, or one step."],
+ "2":["Two! Spin again!","Two! Go again!"],
+ "3":["Three!"],"4":["Four! Backwards!","Four, in reverse!"],"5":["Five!"],
+ "7":["Seven! Split it if you like."],"8":["Eight!"],"10":["Ten! Or back one."],
+ "11":["Eleven! Fancy a swap?"],"12":["Twelve! Big move!"],
+ "Sorry!":["Sorry! Not sorry!","Sorry! Back to Start you go!"]
+};
+const TTS=window.speechSynthesis;
+let voices=[];
+const rank=v=>(/premium|enhanced|natural/i.test(v.name)?0:1)+(v.localService?0:.5);
+function loadVoices(){if(!TTS)return;voices=TTS.getVoices().filter(v=>/^en/i.test(v.lang));if($("set").open)accList()}
+const voiceFor=a=>a.m?voices.filter(a.m).sort((x,y)=>rank(x)-rank(y))[0]:null;
+const usable=()=>ACC.filter(a=>!a.m||voiceFor(a));
+function speak(text){
+  if(!S.voice||!TTS)return;
+  const list=usable(),a=list.find(x=>x.id===S.accent)||list[0];if(!a)return;
+  try{TTS.cancel();const u=new SpeechSynthesisUtterance(text);const v=voiceFor(a)||voices.find(x=>/^en/i.test(x.lang));if(v){u.voice=v;u.lang=v.lang}
+    u.pitch=a.pitch??1.15;u.rate=a.rate??1.05;u.volume=1;TTS.speak(u)}catch(e){}
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const announce=(k,name)=>setTimeout(()=>speak(`${name}! ${pick(SAY[k])}`),k==="Sorry!"?250:450);
+let unlocked=false;
+function unlock(){if(unlocked)return;unlocked=true;audio();try{if(TTS){const u=new SpeechSynthesisUtterance(" ");u.volume=0;TTS.speak(u)}}catch(e){}}
+addEventListener("pointerdown",unlock,true);addEventListener("keydown",unlock,true);
+if(TTS){loadVoices();TTS.addEventListener?.("voiceschanged",loadVoices)}
+function accList(){
+  const list=usable();
+  $("acc").innerHTML=list.map(a=>`<button data-a="${a.id}" aria-pressed="${a.id===(list.find(x=>x.id===S.accent)||list[0]).id}">${a.n}</button>`).join("");
+}
 
 /* wheel: wedge sizes follow the 45-card deck (five 1s, four of everything else) */
 const W=K.map(k=>k==="1"?5:4),TOT=W.reduce((x,y)=>x+y,0);
@@ -187,7 +246,7 @@ function paint(pop){
   res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">Flick the wheel or tap Spin</div>`;
   res.classList.remove("pop");if(pop){void res.offsetWidth;res.classList.add("pop")}
   $("undo").disabled=!S.prev;$("undo").style.opacity=S.prev?1:.4;
-  $("snd").setAttribute("aria-checked",S.sound);
+  $("snd").setAttribute("aria-checked",S.sound);$("vox").setAttribute("aria-checked",S.voice);
 }
 function begin(prev){
   S.prev=prev||snap();who=S.turn;busy=true;S.owner=who;S.last=null;$("go").disabled=true;
@@ -197,14 +256,14 @@ function begin(prev){
 function stop(){
   busy=false;$("go").disabled=false;S.rot=((S.rot%360)+360)%360;setRot();
   const k=K[under()];S.last=k;S.turn=k==="2"?who:next(who);
-  land(k);try{navigator.vibrate&&navigator.vibrate(k==="Sorry!"?[60,40,140]:35)}catch(e){}
+  land(k);announce(k,nm(who));try{navigator.vibrate&&navigator.vibrate(k==="Sorry!"?[60,40,140]:35)}catch(e){}
   save();paint(true);
 }
 function launch(v,prev){
   if(busy)return;
   const dir=Math.sign(v)||1,k=FR.k*(.88+Math.random()*.24);
   let s=Math.min(VMAX,Math.max(Math.abs(v),VMIN*(1+Math.random()*.2)));
-  begin(prev);
+  begin(prev);whoosh(Math.min(1,s/VMAX));
   if(reduce()){S.rot+=dir*Math.random()*360;return stop()}
   let t0=performance.now(),seg=under();
   const step=t=>{
@@ -254,9 +313,11 @@ $("plist").addEventListener("click",e=>{const b=e.target.closest("[data-p]");if(
   if(!S.on[S.turn])S.turn=next(S.turn);b.setAttribute("aria-checked",!!S.on[i]);save();paint()});
 $("plist").addEventListener("input",e=>{const m=e.target.id.match(/^nm(\d)$/);if(m){S.names[+m[1]]=e.target.value.trim()||P[+m[1]].n;save();paint()}});
 $("snd").addEventListener("click",()=>{S.sound=!S.sound;save();paint();tick()});
+$("vox").addEventListener("click",()=>{S.voice=!S.voice;save();paint();if(S.voice)speak("Let's play!");else TTS?.cancel()});
+$("acc").addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;S.accent=b.dataset.a;save();accList();const was=S.voice;S.voice=true;speak("Seven! Split it if you like.");S.voice=was});
 $("undo").addEventListener("click",()=>{if(!S.prev||busy)return;Object.assign(S,JSON.parse(S.prev));S.prev=null;save();wheel();paint();$("set").close()});
-$("reset").addEventListener("click",()=>{const keep={names:S.names,on:S.on,sound:S.sound};S=Object.assign(fresh(),keep);S.turn=S.owner=S.on.indexOf(1);save();wheel();paint();$("set").close()});
-$("setBtn").addEventListener("click",()=>{plist();$("set").showModal()});
+$("reset").addEventListener("click",()=>{const keep={names:S.names,on:S.on,sound:S.sound,voice:S.voice,accent:S.accent};S=Object.assign(fresh(),keep);S.turn=S.owner=S.on.indexOf(1);save();wheel();paint();$("set").close()});
+$("setBtn").addEventListener("click",()=>{plist();loadVoices();accList();$("set").showModal()});
 $("helpBtn").addEventListener("click",()=>$("help").showModal());
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()})});
 $("go").addEventListener("click",spin);
