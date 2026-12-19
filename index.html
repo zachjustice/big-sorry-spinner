@@ -81,6 +81,7 @@ dialog[open]{animation:up .28s ease-out}
 .sh h2{font-size:30px;margin:0}
 .sh h3{font-size:15px;color:var(--soft);margin:22px 0 4px;font-weight:900}
 .row{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--rule)}
+[hidden]{display:none!important}
 .row:last-child{border-bottom:0}
 .dot{width:30px;height:30px;border-radius:50%;flex:none;background:var(--c)}
 .row input[type=text]{flex:1;border:0;background:transparent;font-size:18px;font-weight:900;padding:8px 0}
@@ -108,6 +109,7 @@ dialog[open]{animation:up .28s ease-out}
     <div class="row"><span class="lbl">Sound effects</span><button class="sw" id="snd" role="switch" aria-checked="true" aria-label="Sound effects"></button></div>
     <div class="row"><span class="lbl">Announcer</span><button class="sw" id="vox" role="switch" aria-checked="true" aria-label="Announcer"></button></div>
     <div class="row acc"><span class="lbl">Accent</span><div class="chips" id="acc"></div></div>
+    <div class="row" id="awakeRow"><span class="lbl">Keep screen awake</span><button class="sw" id="awake" role="switch" aria-checked="true" aria-label="Keep screen awake"></button></div>
     <div class="row"><span class="lbl">Undo last spin</span><button class="btn" id="undo">Undo</button></div>
     <div class="row"><span class="lbl">New game</span><button class="btn" id="reset">Restart</button></div>
   </div>
@@ -142,7 +144,7 @@ const K=Object.keys(CARDS);
 const P=[{n:"Red",c:"#e2231a",fg:"#fff"},{n:"Blue",c:"#0a5fb4",fg:"#fff"},{n:"Yellow",c:"#ffc400",fg:"#16181d"},{n:"Green",c:"#16994a",fg:"#fff"}];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,rot:0,sound:true,voice:true,accent:"au",prev:null});
+const fresh=()=>({names:P.map(p=>p.n),on:[1,1,1,1],turn:0,owner:0,last:null,rot:0,sound:true,voice:true,accent:"au",awake:true,prev:null});
 let S,busy=false;
 
 function load(d){S=fresh();let s=null;try{s=JSON.parse(localStorage.getItem("giantSorry2")||"null")}catch(e){}Object.assign(S,s||{},d&&d.names?d:{})}
@@ -209,6 +211,16 @@ function accList(){
   $("acc").innerHTML=list.map(a=>`<button data-a="${a.id}" aria-pressed="${a.id===(list.find(x=>x.id===S.accent)||list[0]).id}">${a.n}</button>`).join("");
 }
 
+/* keep the screen awake while the page is open */
+let lock=null;
+async function wake(){
+  if(!S.awake||lock||!("wakeLock" in navigator)||document.visibilityState!=="visible")return;
+  try{lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>{lock=null})}catch(e){lock=null}
+}
+function letSleep(){try{lock&&lock.release()}catch(e){}lock=null}
+addEventListener("pointerdown",wake,true);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")wake()});
+
 /* wheel: wedge sizes follow the 45-card deck (five 1s, four of everything else) */
 const W=K.map(k=>k==="1"?5:4),TOT=W.reduce((x,y)=>x+y,0);
 const EDGE=[0];W.forEach(w=>EDGE.push(EDGE[EDGE.length-1]+w/TOT*360));
@@ -246,7 +258,7 @@ function paint(pop){
   res.innerHTML=L?`<div class="n d">${esc(L)}</div><div class="t">${esc(CARDS[L])}</div>${L==="2"?'<span class="x">Spin again!</span>':""}`:`<div class="t">Flick the wheel or tap Spin</div>`;
   res.classList.remove("pop");if(pop){void res.offsetWidth;res.classList.add("pop")}
   $("undo").disabled=!S.prev;$("undo").style.opacity=S.prev?1:.4;
-  $("snd").setAttribute("aria-checked",S.sound);$("vox").setAttribute("aria-checked",S.voice);
+  $("snd").setAttribute("aria-checked",S.sound);$("vox").setAttribute("aria-checked",S.voice);$("awake").setAttribute("aria-checked",S.awake);$("awakeRow").hidden=!("wakeLock" in navigator);
 }
 function begin(prev){
   S.prev=prev||snap();who=S.turn;busy=true;S.owner=who;S.last=null;$("go").disabled=true;
@@ -313,17 +325,18 @@ $("plist").addEventListener("click",e=>{const b=e.target.closest("[data-p]");if(
   if(!S.on[S.turn])S.turn=next(S.turn);b.setAttribute("aria-checked",!!S.on[i]);save();paint()});
 $("plist").addEventListener("input",e=>{const m=e.target.id.match(/^nm(\d)$/);if(m){S.names[+m[1]]=e.target.value.trim()||P[+m[1]].n;save();paint()}});
 $("snd").addEventListener("click",()=>{S.sound=!S.sound;save();paint();tick()});
+$("awake").addEventListener("click",()=>{S.awake=!S.awake;save();paint();S.awake?wake():letSleep()});
 $("vox").addEventListener("click",()=>{S.voice=!S.voice;save();paint();if(S.voice)speak("Let's play!");else TTS?.cancel()});
 $("acc").addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;S.accent=b.dataset.a;save();accList();const was=S.voice;S.voice=true;speak("Seven! Split it if you like.");S.voice=was});
 $("undo").addEventListener("click",()=>{if(!S.prev||busy)return;Object.assign(S,JSON.parse(S.prev));S.prev=null;save();wheel();paint();$("set").close()});
-$("reset").addEventListener("click",()=>{const keep={names:S.names,on:S.on,sound:S.sound,voice:S.voice,accent:S.accent};S=Object.assign(fresh(),keep);S.turn=S.owner=S.on.indexOf(1);save();wheel();paint();$("set").close()});
+$("reset").addEventListener("click",()=>{const keep={names:S.names,on:S.on,sound:S.sound,voice:S.voice,accent:S.accent,awake:S.awake};S=Object.assign(fresh(),keep);S.turn=S.owner=S.on.indexOf(1);save();wheel();paint();$("set").close()});
 $("setBtn").addEventListener("click",()=>{plist();loadVoices();accList();$("set").showModal()});
 $("helpBtn").addEventListener("click",()=>$("help").showModal());
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()})});
 $("go").addEventListener("click",spin);
 addEventListener("keydown",e=>{if(document.querySelector("dialog[open]"))return;if(e.code==="Space"||e.code==="Enter"){e.preventDefault();spin()}});
 
-function start(d){load(d);wheel();paint()}
+function start(d){load(d);wheel();paint();wake()}
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
