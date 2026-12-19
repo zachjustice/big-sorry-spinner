@@ -24,17 +24,18 @@ button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-
 <body>
 
 <style>
-.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));gap:8px;max-width:1100px;margin:0 auto}
+.app{height:100%;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));gap:8px;max-width:1100px;margin:0 auto}
 .bar{display:flex;align-items:center;gap:6px}
 .bar h1{flex:1;font-size:clamp(28px,6vw,44px);margin:0}
 .ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
 .ic:active{background:rgba(0,0,0,.12)}
 .ic svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.wheel{position:relative;display:grid;place-items:center;min-height:0}
-.wheel svg{height:100%;max-height:min(88vw,100%);width:auto;max-width:100%;aspect-ratio:1;overflow:visible;cursor:pointer}
+.wheel{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;container-type:size}
+.wheel svg{display:block;width:min(86vw,38vh);height:min(86vw,38vh);cursor:pointer}
+@supports (width:1cqmin){.wheel svg{width:100cqmin;height:100cqmin}}
 #rot{transform-origin:200px 200px;transition:transform 3s cubic-bezier(.12,.8,.18,1)}
-.res{text-align:center;min-height:clamp(118px,22vh,170px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.res .n{font-size:clamp(64px,13vh,110px);text-shadow:0 5px 0 rgba(0,0,0,.18)}
+.res{text-align:center;min-height:clamp(100px,18vh,170px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.res .n{font-size:clamp(52px,10vh,110px);text-shadow:0 5px 0 rgba(0,0,0,.18)}
 .res .t{font-weight:900;font-size:clamp(18px,2.6vh,24px);max-width:30ch}
 .res .x{display:inline-block;margin-top:2px;padding:4px 14px;border-radius:99px;background:var(--fg);color:var(--bg);font-weight:900}
 .res.pop{animation:pop .45s cubic-bezier(.2,1.5,.4,1)}
@@ -57,7 +58,7 @@ button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-
     <button class="ic" id="setBtn" aria-label="Players and settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
   </div>
   <div class="wheel">
-    <svg viewBox="0 0 400 400" id="wsvg" role="button" aria-label="Spin">
+    <svg viewBox="-8 -16 416 428" id="wsvg" role="button" aria-label="Spin">
       <circle cx="200" cy="204" r="196" fill="rgba(0,0,0,.2)"/>
       <circle cx="200" cy="200" r="196" fill="#16181d"/>
       <g id="rot"></g>
